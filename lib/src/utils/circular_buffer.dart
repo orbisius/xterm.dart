@@ -109,6 +109,13 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
     return _length;
   }
 
+  /// How many elements have been dropped from the front since the list was
+  /// created, starting at 0. A full list drops one each time it makes room for
+  /// a new element.
+  int get droppedCount {
+    return _absoluteStartIndex;
+  }
+
   /// Iterates over the list and calls [callback] for each element.
   void forEach(void Function(T item) callback) {
     final length = _length;

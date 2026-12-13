@@ -22,7 +22,10 @@ class IndexedValue<T> with IndexedItem {
 
   @override
   String toString() {
-    return 'IndexedValue($value), index: ${attached ? index : null}}';
+    final description =
+        'IndexedValue($value), index: ${attached ? index : null}}';
+
+    return description;
   }
 }
 
@@ -437,6 +440,11 @@ void main() {
       // The item that was genuinely overwritten is the one that detaches.
       expect(item0.attached, false);
     });
+
+    test(
+      'droppedCount counts the items a full buffer drops',
+      _pinDroppedCount,
+    );
   });
 
   group('replaceWith after the buffer has wrapped', () {
@@ -477,4 +485,25 @@ void main() {
       expect(list[3].value, 13);
     });
   });
+}
+
+/// A view keeps its text still by moving up exactly as many rows as the
+/// buffer dropped, so the count must rise by one per item dropped, and only
+/// then.
+void _pinDroppedCount() {
+  final cl = IndexAwareCircularBuffer<IndexedValue<int>>(3);
+  final initialItems = [IndexedValue(0), IndexedValue(1), IndexedValue(2)];
+
+  cl.pushAll(initialItems);
+
+  expect(cl.droppedCount, 0, reason: 'filling the buffer dropped nothing');
+
+  cl.push(IndexedValue(3));
+  cl.push(IndexedValue(4));
+
+  expect(cl.droppedCount, 2);
+
+  cl.insert(1, IndexedValue(5));
+
+  expect(cl.droppedCount, 3, reason: 'an insert into a full buffer drops one');
 }

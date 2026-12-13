@@ -1,4 +1,4 @@
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:ui';
 
 import 'package:flutter/rendering.dart';
@@ -18,6 +18,7 @@ import 'package:xterm/src/ui/selection_mode.dart';
 import 'package:xterm/src/ui/terminal_size.dart';
 import 'package:xterm/src/ui/terminal_text_style.dart';
 import 'package:xterm/src/ui/terminal_theme.dart';
+import 'package:xterm/src/utils/circular_buffer.dart';
 
 typedef EditableRectCallback = void Function(Rect rect, Rect caretRect);
 
@@ -239,6 +240,12 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   /// alternate screen is told apart from ordinary output.
   Buffer? _laidOutBuffer;
 
+  /// The lines the last layout read [_droppedCountAtLayout] from. A new
+  /// terminal, or the other screen's lines, start a count of their own.
+  IndexAwareCircularBuffer<BufferLine>? _countedLines;
+
+  int _droppedCountAtLayout = 0;
+
   /// The drag happening RIGHT NOW: the anchor it started from and the last
   /// pointer position it was extended to, both null between drags.
   ///
@@ -403,6 +410,10 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
 
     _updateViewportSize();
 
+    // Before [_updateScrollOffset]: after it, a fling in progress overwrites
+    // the correction on its next tick.
+    _keepTextUnderScrolledView();
+
     _updateScrollOffset();
 
     final buffer = _terminal.buffer;
@@ -417,6 +428,39 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     if (_stickToBottom) {
       _offset.correctBy(_maxScrollExtent - _scrollOffset);
     }
+  }
+
+  /// Moves a view scrolled up into the history up by the lines the buffer
+  /// dropped from its front since the last layout, so the text under it stays
+  /// put once the scrollback is full. Never above the first line: once the
+  /// lines on screen are dropped too, the view rests on the oldest left.
+  void _keepTextUnderScrolledView() {
+    final lines = _terminal.buffer.lines;
+    final droppedCount = lines.droppedCount;
+    final droppedSinceLayout = droppedCount - _droppedCountAtLayout;
+    final isSameLines = identical(lines, _countedLines);
+
+    // Saved on every layout, at the bottom too, so a later scroll up counts
+    // from then.
+    _countedLines = lines;
+    _droppedCountAtLayout = droppedCount;
+
+    if (_stickToBottom) {
+      return;
+    }
+
+    if (!isSameLines) {
+      return;
+    }
+
+    if (droppedSinceLayout <= 0) {
+      return;
+    }
+
+    final droppedPixels = droppedSinceLayout * lineHeight;
+    final correctionPixels = min(droppedPixels, _scrollOffset);
+
+    _offset.correctBy(-correctionPixels);
   }
 
   /// Total height of the terminal in pixels. Includes scrollback buffer.
