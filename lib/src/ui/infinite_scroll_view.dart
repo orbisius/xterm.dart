@@ -1,13 +1,17 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
-/// The function called when the user scrolls the [InfiniteScrollView]. [offset]
-/// is the current offset of the scroll view, ranging from [double.negativeInfinity]
-/// to [double.infinity].
-typedef ScrollCallback = void Function(double offset);
+/// The function called when the user scrolls the [InfiniteScrollView].
+/// [movedPixels] is how far the view moved since the previous call, negative
+/// for up.
+typedef ScrollCallback = void Function(double movedPixels);
 
 /// A [Scrollable] that can be scrolled infinitely in both directions. When
-/// scroll happens, the [onScroll] callback is called with the new offset.
+/// scroll happens, the [onScroll] callback is called with how far it moved.
+///
+/// Movement rather than position, so a receiver keeps no count of its own that
+/// a rebuild, a swapped position or a new line height could leave out of step
+/// with the offset.
 class InfiniteScrollView extends StatelessWidget {
   const InfiniteScrollView({
     super.key,
@@ -21,16 +25,22 @@ class InfiniteScrollView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scrollable(
+    final scrollable = Scrollable(
       physics: const _EventDrivenScrollPhysics(),
-      viewportBuilder: (context, position) {
-        return _InfiniteScrollView(
-          position: position,
-          onScroll: onScroll,
-          child: child,
-        );
-      },
+      viewportBuilder: _buildViewport,
     );
+
+    return scrollable;
+  }
+
+  Widget _buildViewport(BuildContext context, ViewportOffset position) {
+    final viewport = _InfiniteScrollView(
+      position: position,
+      onScroll: onScroll,
+      child: child,
+    );
+
+    return viewport;
   }
 }
 
@@ -48,10 +58,12 @@ class _InfiniteScrollView extends SingleChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) {
-    return _RenderInfiniteScrollView(
+    final renderObject = _RenderInfiniteScrollView(
       position: position,
       onScroll: onScroll,
     );
+
+    return renderObject;
   }
 
   @override
@@ -92,12 +104,19 @@ class _RenderInfiniteScrollView extends RenderShiftedBox {
 
     _position = value;
 
+    // The new position's offset is where movement is measured from, so the
+    // swap itself reports none.
+    _lastReportedPixels = _position.pixels;
+
     if (attached) {
       _position.addListener(_onScroll);
     }
 
     markNeedsLayout();
   }
+
+  /// The offset the last report was measured to.
+  double _lastReportedPixels = 0;
 
   ScrollCallback _scrollCallback;
   set onScroll(ScrollCallback value) {
@@ -110,12 +129,19 @@ class _RenderInfiniteScrollView extends RenderShiftedBox {
   }
 
   void _onScroll() {
-    _scrollCallback(_position.pixels);
+    final pixels = _position.pixels;
+    final movedPixels = pixels - _lastReportedPixels;
+
+    _lastReportedPixels = pixels;
+    _scrollCallback(movedPixels);
   }
 
   @override
   void attach(covariant PipelineOwner owner) {
     super.attach(owner);
+
+    // Movement made while detached was never reported, and is not owed.
+    _lastReportedPixels = _position.pixels;
     _position.addListener(_onScroll);
   }
 

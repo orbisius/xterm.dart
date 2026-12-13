@@ -63,9 +63,9 @@ class _TerminalScrollGestureHandlerState
   /// [_resolveProgramOwnsWheel]. While false this widget does nothing.
   var programOwnsWheel = false;
 
-  /// The variable that tracks the line offset in last scroll event. Used to
-  /// determine how many the scroll events should be sent to the terminal.
-  var lastLineOffset = 0;
+  /// Wheel movement not sent yet, in pixels: what is left under one line,
+  /// carried to the next event so small trackpad movements still add up.
+  var pendingPixels = 0.0;
 
   /// Where the last scroll gesture started, in GLOBAL coordinates — that is what
   /// [PointerEvent.position] is, and this handler sits above the terminal in the
@@ -109,11 +109,21 @@ class _TerminalScrollGestureHandlerState
     setState(_takeWheelOwnership);
   }
 
-  /// Re-reads who owns the wheel. The count of lines already sent starts over,
-  /// because the scroll view that counted them is built afresh.
+  /// Re-reads who owns the wheel. When it changes hands, the movement still
+  /// pending belonged to the old owner and is dropped.
+  ///
+  /// Kept on any other call: a host rebuilds the view whenever something it
+  /// draws changes, often many times a second, and dropping the remainder each
+  /// time would keep a slow trackpad scroll from ever reaching a line.
   void _takeWheelOwnership() {
-    programOwnsWheel = _resolveProgramOwnsWheel();
-    lastLineOffset = 0;
+    final ownsWheel = _resolveProgramOwnsWheel();
+
+    if (ownsWheel == programOwnsWheel) {
+      return;
+    }
+
+    programOwnsWheel = ownsWheel;
+    pendingPixels = 0;
   }
 
   /// Whether the wheel goes to the program: never on the main screen; on the
@@ -157,25 +167,28 @@ class _TerminalScrollGestureHandlerState
     }
   }
 
-  void _onScroll(double offset) {
-    final currentLineOffset = offset ~/ widget.getLineHeight();
+  /// Sends one wheel report per whole line the wheel moved, at the line height
+  /// the terminal has now, so a zoom changes only the movement after it.
+  void _onScroll(double movedPixels) {
+    pendingPixels += movedPixels;
 
-    final delta = currentLineOffset - lastLineOffset;
+    final lineHeight = widget.getLineHeight();
+    final lineDelta = pendingPixels ~/ lineHeight;
 
-    // See [TerminalScrollGestureHandler.maxLinesPerScrollEvent] — the excess
-    // of an accelerated delta is dropped, and setting [lastLineOffset] to the
-    // CURRENT offset below is what drops it rather than queueing it.
-    var sendCount = delta.abs();
+    // Every whole line leaves the remainder, even the ones the cap below does
+    // not send: that drops an accelerated spin's excess instead of queueing it.
+    // See [TerminalScrollGestureHandler.maxLinesPerScrollEvent].
+    pendingPixels -= lineDelta * lineHeight;
+
+    var sendCount = lineDelta.abs();
 
     if (sendCount > TerminalScrollGestureHandler.maxLinesPerScrollEvent) {
       sendCount = TerminalScrollGestureHandler.maxLinesPerScrollEvent;
     }
 
     for (var i = 0; i < sendCount; i++) {
-      _sendScrollEvent(delta < 0);
+      _sendScrollEvent(lineDelta < 0);
     }
-
-    lastLineOffset = currentLineOffset;
   }
 
   void _recordPointerPosition(PointerEvent event) {
