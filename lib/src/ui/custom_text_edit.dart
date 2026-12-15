@@ -58,6 +58,19 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
   void initState() {
     widget.focusNode.addListener(_onFocusChange);
     super.initState();
+
+    // A node that already has the focus reports no change, so nothing else would
+    // open the connection. After the frame, so a view this one replaces on the
+    // same node has closed its own connection first.
+    WidgetsBinding.instance.addPostFrameCallback(_openIfAlreadyFocused);
+  }
+
+  void _openIfAlreadyFocused(Duration timeStamp) {
+    if (!mounted || !widget.focusNode.hasFocus || hasInputConnection) {
+      return;
+    }
+
+    _openInputConnection();
   }
 
   @override
