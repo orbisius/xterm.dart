@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,7 +32,6 @@ void main() {
         matchesGoldenFile('_goldens/htop_80x25_3s.png'),
       );
     },
-    skip: !Platform.isMacOS,
   );
 
   testWidgets(
@@ -61,7 +58,6 @@ void main() {
         matchesGoldenFile('_goldens/colors.png'),
       );
     },
-    skip: !Platform.isMacOS,
   );
 
   group('TerminalView.readOnly', () {
