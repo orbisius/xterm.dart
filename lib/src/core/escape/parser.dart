@@ -11,7 +11,8 @@ import 'package:xterm/src/utils/lookup_table.dart';
 ///
 /// Design goals:
 ///  * Zero object allocation during processing.
-///  * No internal state. Same input will always produce same output.
+///  * Same input will always produce same output, however it is split into
+///    writes. The only state kept between writes is a sequence still unfinished.
 class EscapeParser {
   final EscapeHandler handler;
 
@@ -40,6 +41,16 @@ class EscapeParser {
 
   void _process() {
     while (_queue.isNotEmpty) {
+      if (_isReadingOsc) {
+        _readOsc();
+        continue;
+      }
+
+      if (_isSkippingCsi) {
+        _skipCsi();
+        continue;
+      }
+
       tokenBegin = _queue.totalConsumed;
 
       if (_processPlainRun() > 0) {
@@ -51,7 +62,16 @@ class EscapeParser {
       if (char == Ascii.ESC) {
         final processed = _processEscape();
         if (!processed) {
-          _queue.rollback(tokenEnd - tokenBegin);
+          final pendingLength = tokenEnd - tokenBegin;
+
+          // Only a CSI can get this long: an OSC is never read again, and every
+          // other sequence is a few characters.
+          if (pendingLength > _maxPendingCsiLength) {
+            _isSkippingCsi = true;
+            return;
+          }
+
+          _queue.rollback(pendingLength);
           return;
         }
       } else {
@@ -126,6 +146,28 @@ class EscapeParser {
     }
 
     return escapeHandler();
+  }
+
+  /// The longest unfinished CSI that waits in the queue, to be read again from
+  /// its start with the next write. No genuine one comes near it. Without a
+  /// limit, each write makes the next one slower.
+  static const _maxPendingCsiLength = 4096;
+
+  /// True from the moment an unfinished CSI passed [_maxPendingCsiLength] until
+  /// the character that ends it.
+  var _isSkippingCsi = false;
+
+  /// Drops the queue up to and including the character that ends the CSI being
+  /// skipped.
+  void _skipCsi() {
+    while (_queue.isNotEmpty) {
+      final char = _queue.consume();
+
+      if (char >= Ascii.atSign && char <= Ascii.tilde) {
+        _isSkippingCsi = false;
+        return;
+      }
+    }
   }
 
   late final _sbcHandlers = FastLookupTable<_SbcHandler>({
@@ -1213,16 +1255,102 @@ class EscapeParser {
     }
   }
 
-  /// Parse a OSC sequence from the queue. Returns true if a sequence was
-  /// found and handled.
-  bool _escHandleOSC() {
-    final consumed = _consumeOsc();
-    if (!consumed) {
-      return false;
-    }
+  /// The longest OSC that is kept. A longer one is read to its end and dropped
+  /// whole, so a program that never ends one cannot fill the memory. The largest
+  /// in real use carry a clipboard's text.
+  static const _maxOscLength = 1024 * 1024;
 
+  /// True from the start of an OSC to its end, across writes: its text is taken
+  /// from the queue as it arrives and never read again, since it can be long.
+  var _isReadingOsc = false;
+
+  /// True when the last character read was an ESC, which ends the OSC: the next
+  /// character says how.
+  var _isOscEscaped = false;
+
+  /// How many characters of the current OSC were read.
+  var _oscLength = 0;
+
+  /// The finished parameters of the current OSC.
+  final _osc = <String>[];
+
+  /// The parameter being read.
+  final _oscParam = StringBuffer();
+
+  /// Starts an OSC. [_readOsc] takes it from here.
+  bool _escHandleOSC() {
+    _osc.clear();
+    _oscParam.clear();
+    _oscLength = 0;
+    _isOscEscaped = false;
+    _isReadingOsc = true;
+
+    return true;
+  }
+
+  /// Reads the OSC on to its end, or to the end of the queue when it is not
+  /// finished yet.
+  void _readOsc() {
+    while (_queue.isNotEmpty) {
+      final char = _queue.consume();
+
+      // OSC terminates with ST
+      if (_isOscEscaped) {
+        if (char == Ascii.backslash) {
+          _osc.add(_oscParam.toString());
+        }
+
+        _endOsc();
+        return;
+      }
+
+      if (char == Ascii.ESC) {
+        _isOscEscaped = true;
+        continue;
+      }
+
+      // OSC terminates with BEL
+      if (char == Ascii.BEL) {
+        _osc.add(_oscParam.toString());
+        _endOsc();
+        return;
+      }
+
+      if (_oscLength > _maxOscLength) {
+        continue;
+      }
+
+      _oscLength++;
+
+      if (_oscLength > _maxOscLength) {
+        _osc.clear();
+        _oscParam.clear();
+        continue;
+      }
+
+      // Parse next parameter
+      if (char == Ascii.semicolon) {
+        _osc.add(_oscParam.toString());
+        _oscParam.clear();
+        continue;
+      }
+
+      _oscParam.writeCharCode(char);
+    }
+  }
+
+  void _endOsc() {
+    // Before the handler runs, which may write to this parser.
+    _isReadingOsc = false;
+
+    if (_oscLength <= _maxOscLength) {
+      _handleOsc();
+    }
+  }
+
+  void _handleOsc() {
     if (_osc.isEmpty) {
-      return true;
+      return;
     }
 
     // Common OSCs
@@ -1234,63 +1362,18 @@ class EscapeParser {
         case '0':
           handler.setTitle(pt);
           handler.setIconName(pt);
-          return true;
+          return;
         case '1':
           handler.setIconName(pt);
-          return true;
+          return;
         case '2':
           handler.setTitle(pt);
-          return true;
+          return;
       }
     }
 
     // Private extensions
     handler.unknownOSC(_osc[0], _osc.sublist(1));
-
-    return true;
-  }
-
-  final _osc = <String>[];
-
-  bool _consumeOsc() {
-    _osc.clear();
-    final param = StringBuffer();
-
-    while (true) {
-      if (_queue.isEmpty) {
-        return false;
-      }
-
-      final char = _queue.consume();
-
-      // OSC terminates with BEL
-      if (char == Ascii.BEL) {
-        _osc.add(param.toString());
-        return true;
-      }
-
-      /// OSC terminates with ST
-      if (char == Ascii.ESC) {
-        if (_queue.isEmpty) {
-          return false;
-        }
-
-        if (_queue.consume() == Ascii.backslash) {
-          _osc.add(param.toString());
-        }
-
-        return true;
-      }
-
-      /// Parse next parameter
-      if (char == Ascii.semicolon) {
-        _osc.add(param.toString());
-        param.clear();
-        continue;
-      }
-
-      param.writeCharCode(char);
-    }
   }
 }
 
