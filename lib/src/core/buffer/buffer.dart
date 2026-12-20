@@ -515,8 +515,9 @@ class Buffer {
 
   /// Restore cursor position, charmap and text attributes.
   void restoreCursor() {
-    _cursorX = _savedCursorX;
-    _cursorY = _savedCursorY;
+    // The screen may have got smaller since the save.
+    _cursorX = _savedCursorX.clamp(0, viewWidth);
+    _cursorY = _savedCursorY.clamp(0, viewHeight - 1);
     terminal.cursor.foreground = _savedCursorStyle.foreground;
     terminal.cursor.background = _savedCursorStyle.background;
     terminal.cursor.attrs = _savedCursorStyle.attrs;
@@ -651,6 +652,8 @@ class Buffer {
     }
 
     // 1. Adjust the height.
+    final oldCursorY = _cursorY;
+
     if (newHeight > oldHeight) {
       // Grow larger
       for (var i = 0; i < newHeight - oldHeight; i++) {
@@ -674,6 +677,12 @@ class Buffer {
     // Ensure cursor is within the screen.
     _cursorX = _cursorX.clamp(0, newWidth - 1);
     _cursorY = _cursorY.clamp(0, newHeight - 1);
+
+    // The rows moved by as many as the cursor did. The saved cursor goes with
+    // its row, or a full-screen program that ends after the resize hands back a
+    // row that now holds other text, or none.
+    _savedCursorY += _cursorY - oldCursorY;
+    _savedCursorY = _savedCursorY.clamp(0, newHeight - 1);
 
     // 2. Adjust the width.
     _resizeWidth(

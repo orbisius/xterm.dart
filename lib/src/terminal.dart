@@ -385,7 +385,11 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     int? pixelWidth,
     int? pixelHeight,
   ]) {
-    newWidth = max(newWidth, 1);
+    // A wide character takes two columns, so with one there is no line it fits
+    // on and rewrapping it never ends.
+    const minWidth = 2;
+
+    newWidth = max(newWidth, minWidth);
     newHeight = max(newHeight, 1);
 
     onResize?.call(newWidth, newHeight, pixelWidth ?? 0, pixelHeight ?? 0);
