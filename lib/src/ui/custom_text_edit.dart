@@ -51,7 +51,7 @@ class CustomTextEdit extends StatefulWidget {
   CustomTextEditState createState() => CustomTextEditState();
 }
 
-class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
+class CustomTextEditState extends State<CustomTextEdit> with TextInputClient, DeltaTextInputClient {
   TextInputConnection? _connection;
 
   @override
@@ -164,6 +164,15 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
 
   bool get _shouldCreateInputConnection => kIsWeb || !widget.readOnly;
 
+  /// On Linux one accented letter is reported several times with the field the
+  /// same each time, which looks just like the letter typed again. What changed
+  /// in the field tells the two apart, so there the changes are asked for.
+  bool get _shouldTakeChanges {
+    final shouldTake = !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
+
+    return shouldTake;
+  }
+
   void _openInputConnection() {
     if (!_shouldCreateInputConnection) {
       return;
@@ -179,6 +188,7 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
         autocorrect: false,
         enableSuggestions: false,
         enableIMEPersonalizedLearning: false,
+        enableDeltaModel: _shouldTakeChanges,
       );
 
       _connection = TextInput.attach(this, config);
@@ -274,6 +284,79 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
         _currentEditingState.text != _initEditingState.text) {
       _connection!.setEditingState(_initEditingState);
     }
+  }
+
+  @override
+  void updateEditingValueWithDeltas(List<TextEditingDelta> textEditingDeltas) {
+    for (final delta in textEditingDeltas) {
+      _takeChange(delta);
+    }
+  }
+
+  void _takeChange(TextEditingDelta delta) {
+    final previousValue = _currentEditingState;
+    final value = delta.apply(previousValue);
+
+    _currentEditingState = value;
+
+    if (!value.composing.isCollapsed) {
+      final composingText = value.composing.textInside(value.text);
+
+      widget.onComposing(composingText);
+
+      return;
+    }
+
+    widget.onComposing(null);
+
+    final committedText = _findCommittedText(
+      delta: delta,
+      previousValue: previousValue,
+    );
+
+    if (committedText.isEmpty) {
+      return;
+    }
+
+    widget.onInsert(committedText);
+    _connection?.setEditingState(_initEditingState);
+  }
+
+  /// The text a finished change adds for good, empty when it adds none.
+  String _findCommittedText({
+    required TextEditingDelta delta,
+    required TextEditingValue previousValue,
+  }) {
+    final composing = previousValue.composing;
+    final wasComposing =
+        !composing.isCollapsed && previousValue.text == delta.oldText;
+
+    // The composed text becomes the committed one, and the two can be the same,
+    // as with a Korean syllable. Such a change counts as no change of the text,
+    // so the result is read from the field, where the composed text was.
+    if (wasComposing) {
+      final text = _currentEditingState.text;
+      final tailLength = delta.oldText.length - composing.end;
+      final committedEnd = text.length - tailLength;
+
+      if (committedEnd <= composing.start) {
+        return '';
+      }
+
+      final committedText = text.substring(composing.start, committedEnd);
+
+      return committedText;
+    }
+
+    if (delta is TextEditingDeltaInsertion) {
+      return delta.textInserted;
+    }
+
+    if (delta is TextEditingDeltaReplacement) {
+      return delta.replacementText;
+    }
+
+    return '';
   }
 
   @override
