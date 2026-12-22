@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import 'package:xterm/src/ui/cursor_type.dart';
 import 'package:xterm/src/ui/custom_text_edit.dart';
 import 'package:xterm/src/ui/gesture/gesture_handler.dart';
 import 'package:xterm/src/ui/input_map.dart';
+import 'package:xterm/src/ui/key_order_queue.dart';
 import 'package:xterm/src/ui/keyboard_listener.dart';
 import 'package:xterm/src/ui/keyboard_visibility.dart';
 import 'package:xterm/src/ui/render.dart';
@@ -179,6 +181,8 @@ class TerminalViewState extends State<TerminalView> {
 
   late ScrollController _scrollController;
 
+  late KeyOrderQueue _keyOrderQueue;
+
   RenderTerminal get renderTerminal => _viewportKey.currentContext!.findRenderObject() as RenderTerminal;
 
   @override
@@ -186,6 +190,7 @@ class TerminalViewState extends State<TerminalView> {
     _focusNode = widget.focusNode ?? FocusNode();
     _controller = widget.controller ?? TerminalController();
     _scrollController = widget.scrollController ?? ScrollController();
+    _keyOrderQueue = KeyOrderQueue(onRelease: widget.terminal.textInput);
     _shortcutManager = ShortcutManager(
       shortcuts: widget.shortcuts ?? defaultTerminalShortcuts,
     );
@@ -212,12 +217,19 @@ class TerminalViewState extends State<TerminalView> {
       }
       _scrollController = widget.scrollController ?? ScrollController();
     }
+    if (oldWidget.terminal != widget.terminal) {
+      // A key typed for the old program must never land in the new one.
+      _keyOrderQueue.releaseAll();
+      _keyOrderQueue = KeyOrderQueue(onRelease: widget.terminal.textInput);
+    }
     _shortcutManager.shortcuts = widget.shortcuts ?? defaultTerminalShortcuts;
     super.didUpdateWidget(oldWidget);
   }
 
   @override
   void dispose() {
+    _keyOrderQueue.releaseAll();
+
     if (widget.focusNode == null) {
       _focusNode.dispose();
     }
@@ -445,11 +457,84 @@ class TerminalViewState extends State<TerminalView> {
       widget.terminal.textInput(text);
     }
 
+    if (text.isNotEmpty) {
+      _keyOrderQueue.onLetterArrived();
+    }
+
     _scrollToBottom();
   }
 
   void _onComposing(String? text) {
+    if (text != null) {
+      _keyOrderQueue.onComposingStarted();
+    }
+
     setState(() => _composingText = text);
+  }
+
+  /// Sends a key that means something to the program by itself, after the
+  /// letters typed before it. False when it does not, as for a letter.
+  bool _sendKey(KeyEvent event) {
+    final key = keyToTerminalKey(event.logicalKey);
+
+    if (key == null) {
+      return false;
+    }
+
+    final keyboard = HardwareKeyboard.instance;
+
+    if (!_keyOrderQueue.isWaitingForLetters) {
+      final handled = widget.terminal.keyInput(
+        key,
+        ctrl: keyboard.isControlPressed,
+        alt: keyboard.isAltPressed,
+        shift: keyboard.isShiftPressed,
+      );
+
+      return handled;
+    }
+
+    // Read now: by the time its turn comes, Ctrl or Shift may be up again.
+    final output = widget.terminal.encodeKey(
+      key,
+      ctrl: keyboard.isControlPressed,
+      alt: keyboard.isAltPressed,
+      shift: keyboard.isShiftPressed,
+    );
+
+    if (output == null) {
+      return false;
+    }
+
+    _keyOrderQueue.hold(output);
+
+    return true;
+  }
+
+  /// Whether a key the terminal left alone is a letter that arrives later,
+  /// through [_onInsert]. Only Linux delivers the next key without waiting for
+  /// that letter, so only there can a key overtake it.
+  bool _comesBackAsText(KeyEvent event) {
+    if (defaultTargetPlatform != TargetPlatform.linux || !hasInputConnection) {
+      return false;
+    }
+
+    final character = event.character;
+
+    // Below a space are control characters, such as Tab's.
+    if (character == null ||
+        character.isEmpty ||
+        character.codeUnitAt(0) < 0x20) {
+      return false;
+    }
+
+    final keyboard = HardwareKeyboard.instance;
+
+    final isShortcut = keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed;
+
+    return !isShortcut;
   }
 
   KeyEventResult _handleKeyEvent(FocusNode focusNode, KeyEvent event) {
@@ -472,18 +557,11 @@ class TerminalViewState extends State<TerminalView> {
       return KeyEventResult.ignored;
     }
 
-    final key = keyToTerminalKey(event.logicalKey);
+    final handled = _sendKey(event);
 
-    if (key == null) {
-      return KeyEventResult.ignored;
+    if (!handled && _comesBackAsText(event)) {
+      _keyOrderQueue.addPressedLetter();
     }
-
-    final handled = widget.terminal.keyInput(
-      key,
-      ctrl: HardwareKeyboard.instance.isControlPressed,
-      alt: HardwareKeyboard.instance.isAltPressed,
-      shift: HardwareKeyboard.instance.isShiftPressed,
-    );
 
     if (handled) {
       _scrollToBottom();
