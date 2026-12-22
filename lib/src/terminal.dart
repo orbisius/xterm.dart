@@ -241,6 +241,29 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     bool alt = false,
     bool ctrl = false,
   }) {
+    final output = encodeKey(
+      key,
+      shift: shift,
+      alt: alt,
+      ctrl: ctrl,
+    );
+
+    if (output != null) {
+      onOutput?.call(output);
+      return true;
+    }
+
+    return false;
+  }
+
+  /// What a key means to the underlying program in its current modes, without
+  /// sending it. Null when the key means nothing to it.
+  String? encodeKey(
+    TerminalKey key, {
+    bool shift = false,
+    bool alt = false,
+    bool ctrl = false,
+  }) {
     final output = inputHandler?.call(
       TerminalKeyboardEvent(
         key: key,
@@ -253,12 +276,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
       ),
     );
 
-    if (output != null) {
-      onOutput?.call(output);
-      return true;
-    }
-
-    return false;
+    return output;
   }
 
   /// Similary to [keyInput], but takes a character as input instead of a
