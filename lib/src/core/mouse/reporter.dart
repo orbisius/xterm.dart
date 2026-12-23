@@ -46,7 +46,7 @@ abstract class MouseReporter {
         final row = (reportMode == MouseReportMode.normal && y > 223) ||
                 (reportMode == MouseReportMode.utf && y > 2015)
             ? '\x00'
-            : String.fromCharCode(32 + y + 1);
+            : String.fromCharCode(32 + y);
         report = "\x1b[M$btn$col$row";
       case MouseReportMode.sgr:
         final upDown = state == TerminalMouseButtonState.down ? 'M' : 'm';

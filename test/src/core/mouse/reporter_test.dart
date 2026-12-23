@@ -12,7 +12,7 @@ void main() {
         MouseReportMode.normal,
       );
 
-      expect(output, equals('\x1B[M !"'));
+      expect(output, equals('\x1B[M !!'));
     });
 
     test('report() supports utf mode', () {
@@ -23,7 +23,29 @@ void main() {
         MouseReportMode.utf,
       );
 
-      expect(output, equals('\x1B[M !"'));
+      expect(output, equals('\x1B[M !!'));
+    });
+
+    // Each number is one character, its value plus 32, so 223 is the last that
+    // fits in a byte.
+    test('report() names the last row normal mode can', () {
+      final lastRowOutput = MouseReporter.report(
+        TerminalMouseButton.left,
+        TerminalMouseButtonState.down,
+        CellOffset(0, 222),
+        MouseReportMode.normal,
+      );
+
+      expect(lastRowOutput, equals('\x1B[M !\xFF'));
+
+      final tooFarOutput = MouseReporter.report(
+        TerminalMouseButton.left,
+        TerminalMouseButtonState.down,
+        CellOffset(0, 223),
+        MouseReportMode.normal,
+      );
+
+      expect(tooFarOutput, equals('\x1B[M !\x00'));
     });
 
     test('report() supports sgr mode', () {
