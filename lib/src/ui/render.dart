@@ -10,6 +10,7 @@ import 'package:xterm/src/core/buffer/range.dart';
 import 'package:xterm/src/core/buffer/segment.dart';
 import 'package:xterm/src/core/mouse/button.dart';
 import 'package:xterm/src/core/mouse/button_state.dart';
+import 'package:xterm/src/core/mouse/mode.dart';
 import 'package:xterm/src/terminal.dart';
 import 'package:xterm/src/ui/controller.dart';
 import 'package:xterm/src/ui/cursor_type.dart';
@@ -239,6 +240,10 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   /// alternate screen is told apart from ordinary output.
   Buffer? _laidOutBuffer;
 
+  /// Whether a program had the mouse at the last layout, so the moment one
+  /// takes it is told apart from one holding it.
+  var _isMouseTakenAtLayout = false;
+
   /// The drag happening RIGHT NOW: the anchor it started from and the last
   /// pointer position it was extended to, both null between drags.
   ///
@@ -413,6 +418,17 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
       _laidOutBuffer = buffer;
       _stickToBottom = true;
     }
+
+    // A program that takes the mouse starts at the newest line too: a click on
+    // a row of the history would be reported as a row the program no longer
+    // shows.
+    final isMouseTaken = _terminal.mouseMode != MouseMode.none;
+
+    if (isMouseTaken && !_isMouseTakenAtLayout) {
+      _stickToBottom = true;
+    }
+
+    _isMouseTakenAtLayout = isMouseTaken;
 
     if (_stickToBottom) {
       _offset.correctBy(_maxScrollExtent - _scrollOffset);
