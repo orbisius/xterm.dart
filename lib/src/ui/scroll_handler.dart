@@ -191,6 +191,8 @@ class _TerminalScrollGestureHandlerState
     }
   }
 
+  /// A trackpad's two-finger scroll starts with a pan, not a pointer signal or
+  /// a press, so the pan's start is recorded too.
   void _recordPointerPosition(PointerEvent event) {
     lastGlobalPointerPosition = event.position;
   }
@@ -222,6 +224,7 @@ class _TerminalScrollGestureHandlerState
     final pointerTrackingView = Listener(
       onPointerSignal: _recordPointerPosition,
       onPointerDown: _recordPointerPosition,
+      onPointerPanZoomStart: _recordPointerPosition,
       child: wheelForProgram,
     );
 
