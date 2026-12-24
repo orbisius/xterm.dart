@@ -111,23 +111,28 @@ class _TerminalScrollGestureHandlerState
     lastLineOffset = currentLineOffset;
   }
 
+  /// A trackpad's two-finger scroll starts with a pan, not a pointer signal or
+  /// a press, so the pan's start is recorded too.
+  void _recordPointerPosition(PointerEvent event) {
+    lastPointerPosition = event.position;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!isAltBuffer) {
       return widget.child;
     }
 
-    return Listener(
-      onPointerSignal: (event) {
-        lastPointerPosition = event.position;
-      },
-      onPointerDown: (event) {
-        lastPointerPosition = event.position;
-      },
+    final pointerTrackingView = Listener(
+      onPointerSignal: _recordPointerPosition,
+      onPointerDown: _recordPointerPosition,
+      onPointerPanZoomStart: _recordPointerPosition,
       child: InfiniteScrollView(
         onScroll: _onScroll,
         child: widget.child,
       ),
     );
+
+    return pointerTrackingView;
   }
 }
