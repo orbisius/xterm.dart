@@ -343,7 +343,72 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   }
 
   void _onFocusChange() {
-    markNeedsPaint();
+    _markCursorNeedsPaint();
+  }
+
+  /// The visible lines as last painted, drawn again while only the cursor
+  /// changes: a focus change only changes the cursor's look, and repainting
+  /// every line for it cost a frame its paint time. Every other repaint
+  /// request drops it, through [markNeedsPaint].
+  Picture? _linesPicture;
+
+  /// The paint offset [_linesPicture] was recorded at.
+  Offset _linesPictureOffset = Offset.zero;
+
+  @override
+  void markNeedsPaint() {
+    _dropLinesPicture();
+    super.markNeedsPaint();
+  }
+
+  /// Repaints for a change only the cursor shows, keeping [_linesPicture].
+  void _markCursorNeedsPaint() {
+    super.markNeedsPaint();
+  }
+
+  void _dropLinesPicture() {
+    final linesPicture = _linesPicture;
+
+    if (linesPicture == null) {
+      return;
+    }
+
+    linesPicture.dispose();
+    _linesPicture = null;
+  }
+
+  /// The visible lines from [firstLine] to [lastLine] as a picture: the
+  /// recorded one while it is current, else recorded afresh at [offset].
+  Picture _resolveLinesPicture({
+    required Offset offset,
+    required int firstLine,
+    required int lastLine,
+  }) {
+    final recordedPicture = _linesPicture;
+
+    if (recordedPicture != null && offset == _linesPictureOffset) {
+      return recordedPicture;
+    }
+
+    _dropLinesPicture();
+
+    final recorder = PictureRecorder();
+    final linesCanvas = Canvas(recorder);
+    final lines = _terminal.buffer.lines;
+    final charHeight = _painter.cellSize.height;
+
+    for (var i = firstLine; i <= lastLine; i++) {
+      final lineTop = (i * charHeight + _lineOffset).truncateToDouble();
+
+      _painter.paintLine(linesCanvas, offset.translate(0, lineTop), lines[i]);
+    }
+
+    final picture = recorder.endRecording();
+
+    _linesPicture = picture;
+    _linesPictureOffset = offset;
+
+    return picture;
   }
 
   /// Wall-clock milliseconds of the last output-driven relayout that passed
@@ -396,6 +461,12 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     _terminal.removeListener(_onTerminalChange);
     _controller.removeListener(_onControllerUpdate);
     _focusNode.removeListener(_onFocusChange);
+  }
+
+  @override
+  void dispose() {
+    _dropLinesPicture();
+    super.dispose();
   }
 
   @override
@@ -809,13 +880,13 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     final effectFirstLine = firstLine.clamp(0, lines.length - 1);
     final effectLastLine = lastLine.clamp(0, lines.length - 1);
 
-    for (var i = effectFirstLine; i <= effectLastLine; i++) {
-      _painter.paintLine(
-        canvas,
-        offset.translate(0, (i * charHeight + _lineOffset).truncateToDouble()),
-        lines[i],
-      );
-    }
+    final linesPicture = _resolveLinesPicture(
+      offset: offset,
+      firstLine: effectFirstLine,
+      lastLine: effectLastLine,
+    );
+
+    canvas.drawPicture(linesPicture);
 
     if (_terminal.buffer.absoluteCursorY >= effectFirstLine &&
         _terminal.buffer.absoluteCursorY <= effectLastLine) {
