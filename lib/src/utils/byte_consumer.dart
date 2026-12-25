@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:typed_data';
 
 class ByteConsumer {
   final _queue = ListQueue<List<int>>();
@@ -13,9 +14,51 @@ class ByteConsumer {
 
   void add(String data) {
     if (data.isEmpty) return;
-    final runes = data.runes.toList(growable: false);
+    final runes = _decodeRunes(data);
     _queue.addLast(runes);
     _length += runes.length;
+  }
+
+  /// The code points of [data], the same list as `data.runes.toList()`.
+  ///
+  /// Written out because all output passes through here, and `runes` can't tell
+  /// its length up front, so `toList` grows a list, copies it, and copies it
+  /// again, four to five times slower in a compiled build.
+  static Uint32List _decodeRunes(String data) {
+    final length = data.length;
+    // One slot per code unit is always enough: a pair takes two and gives one.
+    final runes = Uint32List(length);
+    var count = 0;
+
+    for (var i = 0; i < length; i++) {
+      final unit = data.codeUnitAt(i);
+      final next = i + 1;
+
+      // The first half of a pair (0xD800-0xDBFF) and its second (0xDC00-0xDFFF)
+      // make one character, such as an emoji. A half on its own is kept as is.
+      if ((unit & 0xFC00) == 0xD800 && next < length) {
+        final nextUnit = data.codeUnitAt(next);
+
+        if ((nextUnit & 0xFC00) == 0xDC00) {
+          runes[count] =
+              0x10000 + ((unit & 0x3FF) << 10) + (nextUnit & 0x3FF);
+          count++;
+          i = next;
+          continue;
+        }
+      }
+
+      runes[count] = unit;
+      count++;
+    }
+
+    if (count == length) {
+      return runes;
+    }
+
+    final usedRunes = Uint32List.sublistView(runes, 0, count);
+
+    return usedRunes;
   }
 
   int peek() {
