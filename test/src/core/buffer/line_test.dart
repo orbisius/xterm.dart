@@ -104,6 +104,36 @@ void main() {
     });
   });
 
+  group('BufferLine.reset', () {
+    // Around the 256 cells that are blanked at a time, and past two of them.
+    for (final length in [80, 256, 257, 700]) {
+      test('leaves nothing behind in a line of $length cells', () {
+        final line = BufferLine(length, isWrapped: true);
+
+        // Past the length as well: a recycled line may be read to its capacity.
+        for (var i = 0; i < line.data.length; i++) {
+          line.data[i] = i + 1;
+        }
+
+        line.reset(length);
+
+        expect(line.length, length);
+        expect(line.isWrapped, isFalse);
+        expect(line.data, everyElement(0));
+      });
+    }
+
+    test('a line written after a reset leaves the next reset blank', () {
+      final written = BufferLine(300)..reset(300);
+
+      written.data.fillRange(0, written.data.length, 7);
+
+      final other = BufferLine(300)..reset(300);
+
+      expect(other.data, everyElement(0));
+    });
+  });
+
   group('Buffer.createAnchor', () {
     test('works', () {
       final terminal = Terminal();

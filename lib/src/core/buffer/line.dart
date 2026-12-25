@@ -17,6 +17,9 @@ const _cellAttributes = 2;
 
 const _cellContent = 3;
 
+/// 256 empty cells, the source [BufferLine.reset] copies from. Never written to.
+final _blankCells = Uint32List(256 * _cellSize);
+
 class BufferLine with IndexedItem {
   BufferLine(
     this._length, {
@@ -159,7 +162,14 @@ class BufferLine with IndexedItem {
     // The whole backing store, not just the first [length] cells: capacity is
     // rounded up past the line length, and [getTrimmedLength] reads to capacity
     // when it is called without a column count.
-    _data.fillRange(0, _data.length, 0);
+    //
+    // Copied over in blocks, not [Uint32List.fillRange]: a compiled build fills
+    // one element at a time, about ten times slower, and heavy output runs this
+    // once per line.
+    for (var start = 0; start < _data.length; start += _blankCells.length) {
+      final end = min(start + _blankCells.length, _data.length);
+      _data.setRange(start, end, _blankCells);
+    }
 
     isWrapped = false;
   }
