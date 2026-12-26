@@ -1,10 +1,15 @@
 import 'dart:collection';
 import 'dart:typed_data';
 
+/// Every block is declared [Uint32List], never `List<int>`: a compiled build reads
+/// a declared typed list in place, but a `List<int>` through a call per
+/// character, which heavy output feels.
 class ByteConsumer {
-  final _queue = ListQueue<List<int>>();
+  final _queue = ListQueue<Uint32List>();
 
-  final _consumed = ListQueue<List<int>>();
+  final _consumed = ListQueue<Uint32List>();
+
+  static final _emptyBlock = Uint32List(0);
 
   var _currentOffset = 0;
 
@@ -56,7 +61,9 @@ class ByteConsumer {
       return runes;
     }
 
-    final usedRunes = Uint32List.sublistView(runes, 0, count);
+    // A copy, not a view: a second list class on this path is enough to take
+    // the reads off the fast path again. Only output with a pair gets here.
+    final usedRunes = runes.sublist(0, count);
 
     return usedRunes;
   }
@@ -91,11 +98,11 @@ class ByteConsumer {
   ///
   /// Retires finished blocks first: a block is only dropped when the next byte
   /// is asked for, so until then the offset can sit past its end.
-  List<int> get pendingBlock {
+  Uint32List get pendingBlock {
     _retireFinishedBlocks();
 
     if (_queue.isEmpty) {
-      return const <int>[];
+      return _emptyBlock;
     }
 
     return _queue.first;

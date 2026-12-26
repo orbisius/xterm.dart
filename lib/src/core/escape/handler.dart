@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:xterm/src/core/mouse/mode.dart';
 
 abstract class EscapeHandler {
@@ -10,7 +12,7 @@ abstract class EscapeHandler {
   /// Returns how many were written. A handler may take fewer than offered, or
   /// none at all, whenever the run cannot be written that way — the caller
   /// falls back to [writeChar] for the remainder.
-  int writeChars(List<int> chars, int start, int end);
+  int writeChars(Uint32List chars, int start, int end);
 
   /* SBC */
 

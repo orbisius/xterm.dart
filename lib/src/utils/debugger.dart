@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:xterm/src/core/escape/handler.dart';
 import 'package:xterm/src/core/escape/parser.dart';
 import 'package:xterm/src/core/mouse/mode.dart';
@@ -90,14 +92,16 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
-  int writeChars(List<int> chars, int start, int end) {
+  int writeChars(Uint32List chars, int start, int end) {
     // Reported one at a time: a debug trace wants the same shape whether or not
     // the parser happened to batch the run.
     for (var index = start; index < end; index++) {
       writeChar(chars[index]);
     }
 
-    return end - start;
+    final writtenCount = end - start;
+
+    return writtenCount;
   }
 
   /* SBC */
