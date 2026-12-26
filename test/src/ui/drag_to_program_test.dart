@@ -596,6 +596,83 @@ void main() {
     },
   );
 
+  /// Two quick taps [distance] apart in a mouse program that gets single taps
+  /// only, and what reached it. The second tap is missing when the two made a
+  /// double tap.
+  Future<List<String>> readTapsApart({
+    required WidgetTester tester,
+    required double distance,
+    required PointerDeviceKind kind,
+  }) async {
+    final output = <String>[];
+    final terminal = Terminal(onOutput: output.add);
+
+    terminal.write('\x1b[?1000h\x1b[?1006h');
+    terminal.write('hello world');
+
+    await pumpView(
+      tester: tester,
+      terminal: terminal,
+      inputs: const PointerInputs({PointerInput.tap}),
+    );
+
+    final firstPoint = cellCenter(
+      tester: tester,
+      cell: const CellOffset(2, 0),
+    );
+
+    final secondPoint = firstPoint + Offset(distance, 0);
+
+    await tester.tapAt(firstPoint, kind: kind);
+    await tester.pump(const Duration(milliseconds: 50));
+
+    await tester.tapAt(secondPoint, kind: kind);
+    await tester.pump(kDoubleTapTimeout);
+
+    return output;
+  }
+
+  testWidgets(
+    'two quick mouse clicks a few columns apart each reach the program',
+    (tester) async {
+      final output = await readTapsApart(
+        tester: tester,
+        distance: kDoubleTapTouchSlop + 1,
+        kind: PointerDeviceKind.mouse,
+      );
+
+      expect(output, hasLength(4));
+      expect(output.take(2), oneClickReports);
+    },
+  );
+
+  testWidgets(
+    'boundary: a mouse that moves a little between two clicks still makes a '
+    'double click',
+    (tester) async {
+      final output = await readTapsApart(
+        tester: tester,
+        distance: kDoubleTapTouchSlop - 1,
+        kind: PointerDeviceKind.mouse,
+      );
+
+      expect(output, oneClickReports);
+    },
+  );
+
+  testWidgets(
+    'boundary: a finger may land farther away and still make a double tap',
+    (tester) async {
+      final output = await readTapsApart(
+        tester: tester,
+        distance: kDoubleTapSlop - 1,
+        kind: PointerDeviceKind.touch,
+      );
+
+      expect(output, oneClickReports);
+    },
+  );
+
   testWidgets(
     'Shift+click in a mouse program stays with the terminal',
     (tester) async {
