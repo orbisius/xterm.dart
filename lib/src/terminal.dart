@@ -1,4 +1,5 @@
 import 'dart:math' show max;
+import 'dart:typed_data';
 
 import 'package:xterm/src/base/observable.dart';
 import 'package:xterm/src/core/buffer/alt_screen_scroll.dart';
@@ -440,7 +441,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   }
 
   @override
-  int writeChars(List<int> chars, int start, int end) {
+  int writeChars(Uint32List chars, int start, int end) {
     final written = _buffer.writeChars(chars, start, end);
 
     if (written > 0) {

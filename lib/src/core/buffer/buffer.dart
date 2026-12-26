@@ -1,4 +1,5 @@
 import 'dart:math' show max, min;
+import 'dart:typed_data';
 
 import 'package:xterm/src/core/buffer/alt_screen_scroll.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
@@ -170,7 +171,7 @@ class Buffer {
   /// the right margin, and zero when the run cannot be written this way at all
   /// — a translating charset is active, or the cursor is already at the margin
   /// with a wrap pending. The caller writes the rest through [writeChar].
-  int writeChars(List<int> chars, int start, int end) {
+  int writeChars(Uint32List chars, int start, int end) {
     if (!charset.isAscii) {
       return 0;
     }
