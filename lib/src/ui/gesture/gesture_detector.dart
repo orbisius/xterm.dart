@@ -35,9 +35,9 @@ class TerminalGestureDetector extends StatefulWidget {
   /// [onRepeatTapDown] instead.
   final GestureTapDownCallback? onTapDown;
 
-  /// A press within [kDoubleTapTimeout] and [kDoubleTapSlop] of the last
-  /// click's release: the second press of a double click, and each press after
-  /// it in the same run.
+  /// A press soon after the last click's release and near it: the second press
+  /// of a double click, and each press after it in the same run. Near is
+  /// [kDoubleTapTouchSlop] for a mouse and [kDoubleTapSlop] for the rest.
   final GestureTapDownCallback? onRepeatTapDown;
 
   final GestureTapDownCallback? onSecondaryTapDown;
@@ -94,8 +94,8 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
   // The down handler is force-run on success of a single tap and optimistically
   // run before a long press success.
   void _handleTapDown(TapDownDetails details) {
-    final isRepeatTap = _doubleTapTimer != null &&
-        _isWithinDoubleTapTolerance(details.globalPosition);
+    final isRepeatTap =
+        _doubleTapTimer != null && _isWithinDoubleTapTolerance(details);
 
     if (isRepeatTap) {
       widget.onRepeatTapDown?.call(details);
@@ -138,13 +138,28 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
     _lastTapOffset = null;
   }
 
-  bool _isWithinDoubleTapTolerance(Offset secondTapOffset) {
-    if (_lastTapOffset == null) {
+  bool _isWithinDoubleTapTolerance(TapDownDetails details) {
+    final lastTapOffset = _lastTapOffset;
+
+    if (lastTapOffset == null) {
       return false;
     }
 
-    final Offset difference = secondTapOffset - _lastTapOffset!;
-    return difference.distance <= kDoubleTapSlop;
+    final double tolerance;
+
+    // A hand holds a mouse still between two clicks, while a finger leaves the
+    // screen and lands somewhere near. With a finger's distance, two quick
+    // clicks on two buttons of a program would count as one double click.
+    if (details.kind == PointerDeviceKind.mouse) {
+      tolerance = kDoubleTapTouchSlop;
+    } else {
+      tolerance = kDoubleTapSlop;
+    }
+
+    final difference = details.globalPosition - lastTapOffset;
+    final isWithinTolerance = difference.distance <= tolerance;
+
+    return isWithinTolerance;
   }
 
   @override
