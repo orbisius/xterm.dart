@@ -19,6 +19,9 @@ class TerminalKeyboardEvent {
 
   final bool alt;
 
+  /// Cmd on a Mac, Super or the Windows key elsewhere.
+  final bool meta;
+
   final TerminalState state;
 
   final bool altBuffer;
@@ -30,6 +33,7 @@ class TerminalKeyboardEvent {
     required this.shift,
     required this.ctrl,
     required this.alt,
+    this.meta = false,
     required this.state,
     required this.altBuffer,
     required this.platform,
@@ -40,24 +44,31 @@ class TerminalKeyboardEvent {
     bool? shift,
     bool? ctrl,
     bool? alt,
+    bool? meta,
     TerminalState? state,
     bool? altBuffer,
     TerminalTargetPlatform? platform,
   }) {
-    return TerminalKeyboardEvent(
+    final copiedEvent = TerminalKeyboardEvent(
       key: key ?? this.key,
       shift: shift ?? this.shift,
       ctrl: ctrl ?? this.ctrl,
       alt: alt ?? this.alt,
+      meta: meta ?? this.meta,
       state: state ?? this.state,
       altBuffer: altBuffer ?? this.altBuffer,
       platform: platform ?? this.platform,
     );
+
+    return copiedEvent;
   }
 
   @override
   String toString() {
-    return 'TerminalKeyboardEvent(key: $key, shift: $shift, ctrl: $ctrl, alt: $alt, state: $state, altBuffer: $altBuffer, platform: $platform)';
+    final description =
+        'TerminalKeyboardEvent(key: $key, shift: $shift, ctrl: $ctrl, alt: $alt, meta: $meta, state: $state, altBuffer: $altBuffer, platform: $platform)';
+
+    return description;
   }
 }
 
@@ -164,13 +175,14 @@ class KeytabInputHandler implements TerminalInputHandler {
 }
 
 /// A [TerminalInputHandler] that translates ctrl + key events into escape
-/// sequences. For example, ctrl + a becomes ^A.
+/// sequences. For example, ctrl + a becomes ^A. With meta held too the key is
+/// a shortcut of the app around the terminal, so it is left alone.
 class CtrlInputHandler implements TerminalInputHandler {
   const CtrlInputHandler();
 
   @override
   String? call(TerminalKeyboardEvent event) {
-    if (!event.ctrl || event.shift || event.alt) {
+    if (!event.ctrl || event.shift || event.alt || event.meta) {
       return null;
     }
 
@@ -187,13 +199,14 @@ class CtrlInputHandler implements TerminalInputHandler {
 }
 
 /// A [TerminalInputHandler] that translates alt + key events into escape
-/// sequences. For example, alt + a becomes ^[a.
+/// sequences. For example, alt + a becomes ^[a. With meta held too the key is
+/// a shortcut of the app around the terminal, so it is left alone.
 class AltInputHandler implements TerminalInputHandler {
   const AltInputHandler();
 
   @override
   String? call(TerminalKeyboardEvent event) {
-    if (!event.alt || event.ctrl || event.shift) {
+    if (!event.alt || event.ctrl || event.shift || event.meta) {
       return null;
     }
 

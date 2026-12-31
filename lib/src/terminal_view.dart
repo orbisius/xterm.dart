@@ -417,6 +417,7 @@ class TerminalViewState extends State<TerminalView> {
       ctrl: HardwareKeyboard.instance.isControlPressed,
       alt: HardwareKeyboard.instance.isAltPressed,
       shift: HardwareKeyboard.instance.isShiftPressed,
+      meta: HardwareKeyboard.instance.isMetaPressed,
     );
 
     if (handled) {
