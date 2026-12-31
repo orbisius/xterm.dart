@@ -23,6 +23,17 @@ void main() {
     });
   });
 
+  group('Terminal.charInput', () {
+    test('sends a letter with Alt as it was given', () {
+      final output = <String>[];
+      final terminal = Terminal(onOutput: output.add);
+
+      terminal.charInput('p'.codeUnitAt(0), alt: true);
+
+      expect(output, ['\x1bp']);
+    });
+  });
+
   group('Terminal.mouseInput', () {
     test('can handle mouse events', () {
       final output = <String>[];
