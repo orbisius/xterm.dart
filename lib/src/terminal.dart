@@ -245,7 +245,8 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     notifyListeners();
   }
 
-  /// Sends a key event to the underlying program.
+  /// Sends a key event to the underlying program. [meta] is Cmd on a Mac, Super
+  /// or the Windows key elsewhere.
   ///
   /// See also:
   /// - [charInput]
@@ -256,12 +257,14 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     bool shift = false,
     bool alt = false,
     bool ctrl = false,
+    bool meta = false,
   }) {
     final output = encodeKey(
       key,
       shift: shift,
       alt: alt,
       ctrl: ctrl,
+      meta: meta,
     );
 
     if (output != null) {
@@ -279,6 +282,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
     bool shift = false,
     bool alt = false,
     bool ctrl = false,
+    bool meta = false,
   }) {
     final output = inputHandler?.call(
       TerminalKeyboardEvent(
@@ -286,6 +290,7 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
         shift: shift,
         alt: alt,
         ctrl: ctrl,
+        meta: meta,
         state: this,
         altBuffer: isUsingAltBuffer,
         platform: platform,

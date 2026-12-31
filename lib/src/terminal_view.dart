@@ -489,6 +489,7 @@ class TerminalViewState extends State<TerminalView> {
         ctrl: keyboard.isControlPressed,
         alt: keyboard.isAltPressed,
         shift: keyboard.isShiftPressed,
+        meta: keyboard.isMetaPressed,
       );
 
       return handled;
@@ -500,6 +501,7 @@ class TerminalViewState extends State<TerminalView> {
       ctrl: keyboard.isControlPressed,
       alt: keyboard.isAltPressed,
       shift: keyboard.isShiftPressed,
+      meta: keyboard.isMetaPressed,
     );
 
     if (output == null) {

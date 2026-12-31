@@ -79,4 +79,79 @@ void main() {
       expect(output, isEmpty);
     });
   });
+
+  // Meta (Cmd on a Mac, Super elsewhere) holds the app's own shortcuts, so a
+  // program must not get Cmd+Option+I as Alt+I.
+  group('Meta held', () {
+    test('leaves a letter with Meta and Alt to the app', () {
+      final output = <String>[];
+      final terminal = Terminal(onOutput: output.add);
+
+      final isHandled = terminal.keyInput(
+        TerminalKey.keyI,
+        alt: true,
+        meta: true,
+      );
+
+      expect(isHandled, isFalse);
+      expect(output, isEmpty);
+    });
+
+    test('leaves a letter with Meta and Ctrl to the app', () {
+      final output = <String>[];
+      final terminal = Terminal(onOutput: output.add);
+
+      final isHandled = terminal.keyInput(
+        TerminalKey.keyB,
+        ctrl: true,
+        meta: true,
+      );
+
+      expect(isHandled, isFalse);
+      expect(output, isEmpty);
+    });
+
+    // A key that waits for the letters before it is encoded first and sent later.
+    test('means nothing to the program when only encoded', () {
+      final terminal = Terminal();
+
+      final altOutput = terminal.encodeKey(
+        TerminalKey.keyI,
+        alt: true,
+        meta: true,
+      );
+
+      final ctrlOutput = terminal.encodeKey(
+        TerminalKey.keyB,
+        ctrl: true,
+        meta: true,
+      );
+
+      expect(altOutput, isNull);
+      expect(ctrlOutput, isNull);
+    });
+
+    // Only Meta changes the answer: the same letters without it still go out.
+    test('still sends a letter with Ctrl alone and with Alt alone', () {
+      final output = <String>[];
+      final terminal = Terminal(onOutput: output.add);
+
+      terminal.keyInput(TerminalKey.keyB, ctrl: true);
+      terminal.keyInput(TerminalKey.keyI, alt: true);
+
+      expect(output.first, '\x02');
+      expect(output.last.codeUnitAt(0), 0x1b);
+    });
+
+    // Whether Meta with a key from the key table goes out is a separate
+    // decision; today it is sent as the plain key.
+    test('still sends a key from the key table with Meta held', () {
+      final output = <String>[];
+      final terminal = Terminal(onOutput: output.add);
+
+      terminal.keyInput(TerminalKey.arrowUp, meta: true);
+
+      expect(output, ['\x1b[A']);
+    });
+  });
 }

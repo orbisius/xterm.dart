@@ -389,6 +389,33 @@ void main() {
       expect(terminalOutput.join(), '\x04');
     });
 
+    // The view must pass Meta on, or a focused terminal takes the app's
+    // Cmd+Option+I and Cmd+Ctrl+B for the program.
+    testWidgets('leaves a key with Meta held to the app', (tester) async {
+      final terminalOutput = <String>[];
+      final terminal = Terminal(onOutput: terminalOutput.add);
+
+      await tester.pumpWidget(MaterialApp(
+        home: TerminalView(terminal, autofocus: true),
+      ));
+
+      await tester.tap(find.byType(TerminalView));
+      await tester.pump(Duration(seconds: 1));
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+
+      await tester.pumpAndSettle();
+
+      expect(terminalOutput.join(), isEmpty);
+    });
+
     testWidgets('can convert text input to key events', (tester) async {
       final inputHandler = MockTerminalInputHandler();
       when(inputHandler.call(any)).thenAnswer((invocation) => 'AAA');
